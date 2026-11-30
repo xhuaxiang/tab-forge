@@ -17,8 +17,20 @@ import type { PhrasePlan } from './plan.ts';
 import type { PlayabilityRules } from './playability.ts';
 import type { DensityProfile, StyleProfile } from './style.ts';
 
+/** 描述识别层参数（扫描 / 分段 / 残差预算） */
+export interface ImprovDescriptionConfig {
+    /** 单条描述最多识别多少个分段；超出部分不解析，正文整段标记为已消费 */
+    maxSegments: number;
+    /**
+     * 残差文本长度预算（字符）。扫描本身不截断；AI prompt 与本地摘要
+     * 都按分片边界使用这个预算。
+     */
+    maxResidualChars: number;
+}
+
 /** 本地即兴的完整配置 */
 export interface LocalImprovConfig {
+    description: ImprovDescriptionConfig;
     numMeasures: {
         default: number;
         min: number;
@@ -29,6 +41,9 @@ export interface LocalImprovConfig {
     /** 每小节和弦数（等分）；1 表示沿用 progression 的逐小节铺法 */
     chordsPerMeasure: {
         default: number;
+        /** 描述/AI 可接受的整数边界；options 只用于 UI 预设 */
+        min: number;
+        max: number;
         options: readonly number[];
     };
     defaults: {

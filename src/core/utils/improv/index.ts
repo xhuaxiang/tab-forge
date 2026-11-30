@@ -12,10 +12,28 @@ export {
 export {
     detectUnsupportedDescription,
     detectUnsupportedDescriptionItems,
+    matchDescriptionPractice,
     parseDescriptionChordChart,
     parseDescriptionFretRange,
-    parseImprovDescription,
+    unsupportedDescriptionText,
 } from './description.ts';
+export {
+    globalDescriptionText,
+    matchGlobalPractice,
+    scanImprovDescription,
+} from './descriptionScan.ts';
+export { findResidualEvidence } from './residualEvidence.ts';
+export type { ResidualEvidenceLocation } from './residualEvidence.ts';
+export { limitResidualParts } from './residualLimit.ts';
+export type { LimitedResidual } from './residualLimit.ts';
+export {
+    buildGenerationOptions,
+    resolveImprovPlan,
+} from './resolveIntent.ts';
+export type {
+    BuildGenerationOptionsInput,
+    ResolveImprovPlanInput,
+} from './resolveIntent.ts';
 export {
     buildChordChart,
     chordChartFromBars,
@@ -30,7 +48,6 @@ export {
 } from './progression.ts';
 export { fingeringFretRange } from './fingering.ts';
 export { applyPracticeProfile } from './practice.ts';
-export { mergeImprovOptions } from './mergeOptions.ts';
 export {
     applyPerformancePatches,
     indexImprovSlots,

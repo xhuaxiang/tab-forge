@@ -1,7 +1,7 @@
 /**
  * improvPromptDebug — 两段式 AI 即兴的提示词调试面板。
  *
- * 需求解析：直接编辑 system prompt + 查看按当前面板构造的 user prompt，
+ * 意图解析：直接编辑 system prompt + 查看按当前面板构造的 user prompt，
  * 测试后展示原始 JSON 与解析结果，不写谱。
  * 表现扩展：先用当前选项生成本地底稿，展示紧凑拍位表；测试后展示
  * 应用/丢弃统计，可由调用方注入的回调决定是否写谱。
@@ -20,15 +20,17 @@ import { IMPROV_AI_CONFIG, LOCAL_IMPROV_CONFIG } from '../../core/config.ts';
 import { t } from '../../core/i18n/index.ts';
 import {
     applyPerformancePatches,
-    parseImprovDescription,
+    resolveImprovPlan,
+    scanImprovDescription,
 } from '../../core/utils/improv/index.ts';
 import { callDeepSeek, getApiKey } from './aiService.ts';
-import { parseImprovBriefResponse } from './improvBriefParser.ts';
+import { parseImprovIntentResponse } from './improvIntentParser.ts';
 import { parseImprovPatchesResponse } from './improvPatchParser.ts';
-import { getEffectiveBriefPrompt, getEffectivePatchPrompt } from './improvPromptEditor.ts';
+import { getEffectiveIntentPrompt, getEffectivePatchPrompt } from './improvPromptEditor.ts';
 import {
-    buildBriefUserPrompt,
+    buildIntentUserPrompt,
     buildPatchUserPrompt,
+    collectResidualText,
 } from './improvService.ts';
 import { runImprovPipeline } from './improvPipeline.ts';
 
@@ -49,17 +51,17 @@ async function readApiKey(fallback: string): Promise<string> {
 
 export function openImprovPromptDebug(options: ImprovPromptDebugOptions): void {
     void (async () => {
-        const [briefSystem, patchSystem, apiKey] = await Promise.all([
-            getEffectiveBriefPrompt(),
+        const [intentSystem, patchSystem, apiKey] = await Promise.all([
+            getEffectiveIntentPrompt(),
             getEffectivePatchPrompt(),
             readApiKey(options.apiKey),
         ]);
-        buildModal(briefSystem, patchSystem, apiKey, options);
+        buildModal(intentSystem, patchSystem, apiKey, options);
     })();
 }
 
 function buildModal(
-    briefSystem: string,
+    intentSystem: string,
     patchSystem: string,
     apiKey: string,
     options: ImprovPromptDebugOptions,
@@ -71,14 +73,14 @@ function buildModal(
             <h3>${t('ai.debug.improvTitle')}</h3>
             <p class="modal-hint">${t('ai.debug.improvHint')}</p>
 
-            <strong style="font-size:12px;">${t('ai.debug.briefSection')}</strong>
-            <textarea class="modal-textarea" id="debugBriefSystem" style="min-height:180px;"></textarea>
-            <textarea class="modal-textarea" id="debugBriefUser" readonly style="min-height:120px; margin-top:6px; opacity:.85;"></textarea>
+            <strong style="font-size:12px;">${t('ai.debug.intentSection')}</strong>
+            <textarea class="modal-textarea" id="debugIntentSystem" style="min-height:180px;"></textarea>
+            <textarea class="modal-textarea" id="debugIntentUser" readonly style="min-height:120px; margin-top:6px; opacity:.85;"></textarea>
             <div class="modal-footer" style="justify-content:flex-start; margin:6px 0;">
-                <button id="debugBriefRun" class="btn-copy">${t('ai.debug.testBrief')}</button>
-                <span id="debugBriefState" class="modal-hint"></span>
+                <button id="debugIntentRun" class="btn-copy">${t('ai.debug.testIntent')}</button>
+                <span id="debugIntentState" class="modal-hint"></span>
             </div>
-            <pre id="debugBriefResult" style="white-space:pre-wrap; font-size:11px; max-height:200px; overflow:auto;"></pre>
+            <pre id="debugIntentResult" style="white-space:pre-wrap; font-size:11px; max-height:200px; overflow:auto;"></pre>
 
             <hr style="margin:14px 0; opacity:.2;">
             <strong style="font-size:12px;">${t('ai.debug.patchSection')}</strong>
@@ -97,26 +99,28 @@ function buildModal(
         </div>`;
     document.body.appendChild(modal);
 
-    const briefSystemArea = modal.querySelector('#debugBriefSystem') as HTMLTextAreaElement;
+    const intentSystemArea = modal.querySelector('#debugIntentSystem') as HTMLTextAreaElement;
     const patchSystemArea = modal.querySelector('#debugPatchSystem') as HTMLTextAreaElement;
-    const briefUserArea = modal.querySelector('#debugBriefUser') as HTMLTextAreaElement;
+    const intentUserArea = modal.querySelector('#debugIntentUser') as HTMLTextAreaElement;
     const patchUserArea = modal.querySelector('#debugPatchUser') as HTMLTextAreaElement;
-    const briefResult = modal.querySelector('#debugBriefResult') as HTMLElement;
+    const intentResult = modal.querySelector('#debugIntentResult') as HTMLElement;
     const patchResult = modal.querySelector('#debugPatchResult') as HTMLElement;
-    const briefState = modal.querySelector('#debugBriefState') as HTMLElement;
+    const intentState = modal.querySelector('#debugIntentState') as HTMLElement;
     const patchState = modal.querySelector('#debugPatchState') as HTMLElement;
-    const briefBtn = modal.querySelector('#debugBriefRun') as HTMLButtonElement;
+    const intentBtn = modal.querySelector('#debugIntentRun') as HTMLButtonElement;
     const patchBtn = modal.querySelector('#debugPatchRun') as HTMLButtonElement;
     const writeBtn = modal.querySelector('#debugPatchWrite') as HTMLButtonElement;
 
-    briefSystemArea.value = briefSystem;
+    intentSystemArea.value = intentSystem;
     patchSystemArea.value = patchSystem;
 
-    briefUserArea.value = buildBriefUserPrompt({
+    const scan = scanImprovDescription(options.extraPrompt);
+    const plan = resolveImprovPlan({ scan, base: options.base });
+    intentUserArea.value = buildIntentUserPrompt({
         score: options.score,
         base: options.base,
-        extraPrompt: options.extraPrompt,
-        localParse: parseImprovDescription(options.extraPrompt),
+        scan,
+        plan,
     });
 
     const close = (): void => {
@@ -127,30 +131,30 @@ function buildModal(
         if (e.target === modal) close();
     });
 
-    // ---- 需求解析 ----
-    briefBtn.addEventListener('click', async () => {
+    // ---- 意图解析 ----
+    intentBtn.addEventListener('click', async () => {
         if (!apiKey) {
-            briefState.textContent = t('ai.debug.noApiKey');
+            intentState.textContent = t('ai.debug.noApiKey');
             return;
         }
-        briefBtn.disabled = true;
-        briefState.textContent = t('ai.debug.requesting');
-        briefResult.textContent = '';
+        intentBtn.disabled = true;
+        intentState.textContent = t('ai.debug.requesting');
+        intentResult.textContent = '';
         try {
             const response = await callDeepSeek({
-                system: briefSystemArea.value,
-                user: briefUserArea.value,
+                system: intentSystemArea.value,
+                user: intentUserArea.value,
                 apiKey,
-                temperature: IMPROV_AI_CONFIG.brief.temperature,
-                maxTokens: IMPROV_AI_CONFIG.brief.maxTokens,
+                temperature: IMPROV_AI_CONFIG.intent.temperature,
+                maxTokens: IMPROV_AI_CONFIG.intent.maxTokens,
             });
             if (response.error) {
-                briefState.textContent = response.error;
+                intentState.textContent = response.error;
                 return;
             }
-            const parsed = parseImprovBriefResponse(response.content);
-            briefState.textContent = t('ai.debug.done');
-            briefResult.textContent = [
+            const parsed = parseImprovIntentResponse(response.content);
+            intentState.textContent = t('ai.debug.done');
+            intentResult.textContent = [
                 t('ai.debug.rawResponse'),
                 response.content,
                 '',
@@ -158,7 +162,7 @@ function buildModal(
                 JSON.stringify(parsed, null, 2),
             ].join('\n');
         } finally {
-            briefBtn.disabled = false;
+            intentBtn.disabled = false;
         }
     });
 
@@ -168,6 +172,7 @@ function buildModal(
     let localHarmony: HarmonyMeasure[] | null = null;
     let localPhrases: PhrasePlan[] | null = null;
     let localMaxLeap = 0;
+    let localResidual = '';
 
     const generateLocal = async (): Promise<boolean> => {
         patchState.textContent = t('ai.debug.generatingLocal');
@@ -187,10 +192,11 @@ function buildModal(
         localHarmony = pipeline.local.harmony;
         localPhrases = pipeline.local.phrases;
         localMaxLeap = pipeline.local.maxLeapSemitones;
+        localResidual = collectResidualText(pipeline.scan);
         patchUserArea.value = buildPatchUserPrompt({
             score: options.score,
             local: pipeline.local,
-            extraPrompt: options.extraPrompt,
+            residualText: localResidual,
         });
         patchState.textContent = t('ai.debug.localDraftReady');
         return true;

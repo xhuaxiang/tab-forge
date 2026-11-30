@@ -2,7 +2,7 @@
  * jsonExtract — 从 AI 文本响应里取出 JSON 对象。
  *
  * 模型可能把 JSON 包在 markdown 代码块或前后说明里。旧 `parseAIResponse`
- * 里的提取逻辑搬到这里，供 brief / patch 解析器共用。
+ * 里的提取逻辑搬到这里，供意图解析 / 表现扩展解析器共用。
  */
 
 /**

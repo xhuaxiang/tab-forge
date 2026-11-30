@@ -55,7 +55,7 @@ export interface DeepSeekCallResult {
 }
 
 /**
- * 统一的 DeepSeek 调用（旧「从零生成」与新的 brief / patch 两段共用）。
+ * 统一的 DeepSeek 调用（旧「从零生成」与新的意图解析 / 表现扩展两段共用）。
  *
  * 错误统一翻译成可读文本，不抛异常；调用方按 `content` / `error` 分支。
  */

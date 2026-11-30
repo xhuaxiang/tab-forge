@@ -7,17 +7,20 @@
  * 保留生成时语言，原样回放。
  */
 
-import type { ImprovOptions, LocalImprovResult } from '../../core/types/improv/index.ts';
-import type { MessageKey } from '../../core/i18n/index.ts';
+import type {
+    ImprovGenerationOptions,
+    ImprovPlan,
+    LocalImprovResult,
+} from '../../core/types/improv/index.ts';
 import { t } from '../../core/i18n/index.ts';
-import { detectUnsupportedDescription } from '../../core/utils/improv/index.ts';
 import { buildImprovSummary } from './improvSummary.ts';
 
 interface LocalSummarySnapshot {
     result: LocalImprovResult;
     seed: number;
     description: string;
-    described: Partial<ImprovOptions>;
+    plan: ImprovPlan;
+    built: ImprovGenerationOptions;
 }
 
 interface AiSummarySnapshot {
@@ -30,9 +33,8 @@ interface AiSummarySnapshot {
     result: LocalImprovResult;
     seed: number;
     description: string;
-    described: Partial<ImprovOptions>;
-    /** 本地不支持项，按当前语言重建 */
-    warningKeys: readonly MessageKey[];
+    plan: ImprovPlan;
+    built: ImprovGenerationOptions;
     /** AI 原文提示（unsupported / pipeline 消息），生成时语言 */
     aiWarnings: readonly string[];
 }
@@ -66,16 +68,10 @@ export function setAiSummaryText(text: string | null): void {
 /** 语言切换后重建：本地与 AI 摘要的可翻译部分换语言，AI 原文保留 */
 export function renderImprovSummaries(): void {
     if (localSnapshot) {
-        const { result, seed, description, described } = localSnapshot;
+        const { result, seed, description, plan, built } = localSnapshot;
         const el = document.getElementById('localImprovStatus');
         if (el) {
-            el.textContent = buildImprovSummary(
-                result,
-                seed,
-                description,
-                described,
-                detectUnsupportedDescription(description),
-            );
+            el.textContent = buildImprovSummary(result, seed, description, plan, built);
         }
     }
 
@@ -94,8 +90,9 @@ export function renderImprovSummaries(): void {
             s.result,
             s.seed,
             s.description,
-            s.described,
-            [...s.warningKeys.map(key => t(key)), ...s.aiWarnings],
+            s.plan,
+            s.built,
+            s.aiWarnings,
         );
         el.textContent = [
             headline,

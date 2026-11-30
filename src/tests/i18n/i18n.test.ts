@@ -370,7 +370,7 @@ const SOURCE_ROOTS = ['src/app', 'src/features', 'src/core/stores', 'src/core/ut
 const SOURCE_WHITELIST = new Set([
     'src/features/ai/promptBuilder.ts',
     'src/features/ai/noteContract.ts',
-    'src/features/ai/improvBriefPrompt.ts',
+    'src/features/ai/improvIntentPrompt.ts',
     'src/features/ai/improvPatchPrompt.ts',
     'src/features/ai/improvService.ts',
     'src/features/ai/promptTriggers.ts',

@@ -16,8 +16,9 @@ export type PhraseVariation =
     | 'rhythmic'
     | 'cadence';
 
-/** 旋律轮廓 */
-export type MelodicContour = 'arch' | 'ascending' | 'descending' | 'wave';
+/** 旋律轮廓（运行时数组，供 AI 输出校验与遍历） */
+export const MELODIC_CONTOURS = ['arch', 'ascending', 'descending', 'wave'] as const;
+export type MelodicContour = (typeof MELODIC_CONTOURS)[number];
 
 /**
  * 一句的生成计划。

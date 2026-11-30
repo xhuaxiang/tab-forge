@@ -12,13 +12,13 @@ import {
     PRACTICE_FOCUSES,
 } from '../../../core/types/improv/index.ts';
 import {
-    BRIEF_CONTRACT,
-    BRIEF_CONTRACT_HEADING,
-    composeBriefSystemPrompt,
-    DEFAULT_BRIEF_PROMPT,
-    DEFAULT_BRIEF_SYSTEM_PROMPT,
-    stripBriefContract,
-} from '../../../features/ai/improvBriefPrompt.ts';
+    INTENT_CONTRACT,
+    INTENT_CONTRACT_HEADING,
+    composeIntentSystemPrompt,
+    DEFAULT_INTENT_PROMPT,
+    DEFAULT_INTENT_SYSTEM_PROMPT,
+    stripIntentContract,
+} from '../../../features/ai/improvIntentPrompt.ts';
 import {
     PATCH_CONTRACT,
     PATCH_CONTRACT_HEADING,
@@ -33,57 +33,94 @@ function count(haystack: string, needle: string): number {
     return haystack.split(needle).length - 1;
 }
 
-describe('brief prompt', () => {
+describe('intent prompt', () => {
     it('默认 system prompt = 可编辑段 + 契约，且契约只出现一次', () => {
-        expect(DEFAULT_BRIEF_SYSTEM_PROMPT)
-            .toBe(`${DEFAULT_BRIEF_PROMPT}\n\n${BRIEF_CONTRACT}`);
-        expect(count(DEFAULT_BRIEF_SYSTEM_PROMPT, BRIEF_CONTRACT_HEADING)).toBe(1);
+        expect(DEFAULT_INTENT_SYSTEM_PROMPT)
+            .toBe(`${DEFAULT_INTENT_PROMPT}\n\n${INTENT_CONTRACT}`);
+        expect(count(DEFAULT_INTENT_SYSTEM_PROMPT, INTENT_CONTRACT_HEADING)).toBe(1);
     });
 
     it('自定义提示词同样恒定追加契约', () => {
-        const composed = composeBriefSystemPrompt('只解析调性与指型。');
+        const composed = composeIntentSystemPrompt('只解析调性与指型。');
         expect(composed.startsWith('只解析调性与指型。')).toBe(true);
-        expect(composed.endsWith(BRIEF_CONTRACT)).toBe(true);
-        expect(count(composed, BRIEF_CONTRACT_HEADING)).toBe(1);
+        expect(composed.endsWith(INTENT_CONTRACT)).toBe(true);
+        expect(count(composed, INTENT_CONTRACT_HEADING)).toBe(1);
     });
 
     it('空白自定义回落到默认提示词', () => {
-        expect(composeBriefSystemPrompt('   '))
-            .toBe(DEFAULT_BRIEF_SYSTEM_PROMPT);
-        expect(composeBriefSystemPrompt()).toBe(DEFAULT_BRIEF_SYSTEM_PROMPT);
+        expect(composeIntentSystemPrompt('   '))
+            .toBe(DEFAULT_INTENT_SYSTEM_PROMPT);
+        expect(composeIntentSystemPrompt()).toBe(DEFAULT_INTENT_SYSTEM_PROMPT);
     });
 
     it('strip 去掉契约且不留下多余空行', () => {
-        expect(stripBriefContract(DEFAULT_BRIEF_SYSTEM_PROMPT))
-            .toBe(DEFAULT_BRIEF_PROMPT);
-        const custom = '自定义需求解析说明';
-        expect(stripBriefContract(composeBriefSystemPrompt(custom))).toBe(custom);
-        expect(stripBriefContract('没有契约的文本')).toBe('没有契约的文本');
+        expect(stripIntentContract(DEFAULT_INTENT_SYSTEM_PROMPT))
+            .toBe(DEFAULT_INTENT_PROMPT);
+        const custom = '自定义意图解析说明';
+        expect(stripIntentContract(composeIntentSystemPrompt(custom))).toBe(custom);
+        expect(stripIntentContract('没有契约的文本')).toBe('没有契约的文本');
     });
 
     it('strip 后再 compose 不会重复契约', () => {
-        const edited = stripBriefContract(DEFAULT_BRIEF_SYSTEM_PROMPT);
-        const recomposed = composeBriefSystemPrompt(edited);
-        expect(recomposed).toBe(DEFAULT_BRIEF_SYSTEM_PROMPT);
-        expect(count(recomposed, BRIEF_CONTRACT_HEADING)).toBe(1);
+        const edited = stripIntentContract(DEFAULT_INTENT_SYSTEM_PROMPT);
+        const recomposed = composeIntentSystemPrompt(edited);
+        expect(recomposed).toBe(DEFAULT_INTENT_SYSTEM_PROMPT);
+        expect(count(recomposed, INTENT_CONTRACT_HEADING)).toBe(1);
     });
 
     it('CAGED 映射与标准五型对齐', () => {
-        expect(DEFAULT_BRIEF_PROMPT).toContain('C 型≈Mi');
-        expect(DEFAULT_BRIEF_PROMPT).toContain('A 型≈Sol');
-        expect(DEFAULT_BRIEF_PROMPT).toContain('G 型≈La');
-        expect(DEFAULT_BRIEF_PROMPT).toContain('E 型≈Si');
-        expect(DEFAULT_BRIEF_PROMPT).toContain('D 型≈Re');
-        expect(DEFAULT_BRIEF_PROMPT).not.toContain('E 型≈Mi');
+        expect(DEFAULT_INTENT_PROMPT).toContain('C 型≈Mi');
+        expect(DEFAULT_INTENT_PROMPT).toContain('A 型≈Sol');
+        expect(DEFAULT_INTENT_PROMPT).toContain('G 型≈La');
+        expect(DEFAULT_INTENT_PROMPT).toContain('E 型≈Si');
+        expect(DEFAULT_INTENT_PROMPT).toContain('D 型≈Re');
+        expect(DEFAULT_INTENT_PROMPT).not.toContain('E 型≈Mi');
+    });
+
+    it('契约覆盖 brief 字段与四组意图，且每个字段都带 evidence', () => {
+        for (const field of [
+            'numMeasures', 'key', 'scaleType', 'style', 'density',
+            'timeSignature', 'fingering', 'fretRange', 'progression',
+            'chordsPerMeasure', 'rhythm', 'dynamics', 'nonChordTones', 'phrase',
+        ]) {
+            expect(INTENT_CONTRACT).toContain(`"${field}"`);
+        }
+        expect(count(INTENT_CONTRACT, '"evidence"')).toBeGreaterThanOrEqual(14);
+        expect(INTENT_CONTRACT).toContain('"practice"');
+        expect(INTENT_CONTRACT).toContain('"unsupported"');
+        expect(INTENT_CONTRACT).toContain('"rationale"');
     });
 
     it('契约里的取值来自 core 常量，不另写一份', () => {
         for (const pattern of FINGERING_PATTERNS) {
-            expect(BRIEF_CONTRACT).toContain(`"${pattern}"`);
+            expect(INTENT_CONTRACT).toContain(`"${pattern}"`);
         }
         for (const focus of PRACTICE_FOCUSES) {
-            expect(BRIEF_CONTRACT).toContain(`"${focus}"`);
+            expect(INTENT_CONTRACT).toContain(`"${focus}"`);
         }
+    });
+
+    it('契约明确禁止把整段描述或非残差内容当证据', () => {
+        expect(INTENT_CONTRACT).toContain('逐字取自本次输入里的全局残差或对应分段残差');
+        expect(INTENT_CONTRACT).not.toContain('"tuning"');
+        expect(INTENT_CONTRACT).not.toContain('"seed"');
+    });
+
+    it('practice 只认全局残差，分段禁用 scaleType', () => {
+        expect(INTENT_CONTRACT).toContain('practice 只认全局残差');
+        expect(INTENT_CONTRACT).not.toContain('practice 也不例外');
+        expect(DEFAULT_INTENT_PROMPT).toContain('scaleType');
+    });
+
+    it('fretRange 示例是合法 JSON，unsupported / rationale 不包 value/evidence', () => {
+        expect(INTENT_CONTRACT).toContain(
+            `"min": ${LOCAL_IMPROV_CONFIG.playability.fretMin}`,
+        );
+        expect(INTENT_CONTRACT).toContain(
+            `"max": ${LOCAL_IMPROV_CONFIG.playability.fretMax}`,
+        );
+        expect(INTENT_CONTRACT).not.toContain('0-15');
+        expect(INTENT_CONTRACT).toContain('unsupported 与 rationale 不使用');
     });
 });
 

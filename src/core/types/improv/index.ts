@@ -53,6 +53,7 @@ export type {
     PerformanceSlot,
 } from './performance.ts';
 
+export { MELODIC_CONTOURS } from './plan.ts';
 export type {
     PhraseRole,
     PhraseVariation,
@@ -76,6 +77,60 @@ export type {
 export type { PlayabilityRules } from './playability.ts';
 
 export type {
+    ImprovDescriptionConfig,
     LocalImprovConfig,
     LocalImprovResult,
 } from './localConfig.ts';
+
+export {
+    RHYTHM_FEELS,
+    RHYTHM_SUBDIVISIONS,
+    SYNC_LEVELS,
+    DYNAMIC_LEVELS,
+    DYNAMIC_CONTRASTS,
+    ACCENT_PLACEMENTS,
+    NON_CHORD_POLICIES,
+    PHRASE_LENGTHS,
+    PHRASE_ENDINGS,
+    IMPROV_INTENT_GROUP_KEYS,
+} from './intent.ts';
+export type {
+    RhythmFeel,
+    RhythmSubdivision,
+    SyncLevel,
+    RhythmIntent,
+    DynamicLevel,
+    DynamicContrast,
+    AccentPlacement,
+    DynamicsIntent,
+    NonChordTonePolicy,
+    NonChordToneIntent,
+    PhraseLength,
+    PhraseEnding,
+    PhraseIntent,
+    ImprovIntentGroupKey,
+    ImprovFieldSource,
+    ImprovTextSpan,
+    ImprovBriefFieldKey,
+    ImprovFieldKey,
+    ImprovFieldProvenance,
+    ImprovFieldRecord,
+    ImprovIntentFields,
+    ImprovIntentExtensions,
+    ImprovSegmentScopeSpec,
+    ImprovResidualPart,
+    ImprovSegment,
+    ImprovUnsupportedCode,
+    ImprovUnsupportedItem,
+    ImprovDescriptionScan,
+    ResolvedImprovSegment,
+    ImprovConflict,
+    ImprovPlanWarningCode,
+    ImprovPlanWarning,
+    ImprovPlan,
+    ImprovDroppedField,
+    ImprovGenerationOptions,
+    ImprovAiField,
+    ImprovAiIntentFields,
+    IntentSampleV1,
+} from './intent.ts';

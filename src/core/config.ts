@@ -454,11 +454,12 @@ export const AI_TIMEOUT_MS = 60000;
 /**
  * 「本地底稿 + AI 表现扩展」两段请求的参数。
  *
- * brief 只做需求结构化，温度低、输出短；patch 在已合法的底稿上加花，
- * 允许更高温度，但条数设上限，避免 AI 把每个音都改一遍。
+ * intent 只把本地未消费的残差结构化，温度低、输出短；patch 在已合法的
+ * 底稿上加花，允许更高温度，但条数设上限，避免 AI 把每个音都改一遍。
  */
 export const IMPROV_AI_CONFIG = {
-    brief: { temperature: 0.2, maxTokens: 600 },
+    /** 即兴描述 → 意图层：只做结构化，温度低、输出短 */
+    intent: { temperature: 0.2, maxTokens: 800 },
     patch: { temperature: 0.8, maxTokens: 2048, maxPatches: 128 },
 } as const;
 
@@ -626,6 +627,8 @@ export const LOCAL_IMPROV_CONFIG: LocalImprovConfig = {
     timeSignatures: ['2/2', '2/4', '3/4', '4/4', '5/4', '6/8', '7/8', '9/8', '12/8'],
     chordsPerMeasure: {
         default: 1,
+        min: 1,
+        max: 16,
         options: [1, 2, 4],
     },
     defaults: {
@@ -909,5 +912,11 @@ export const LOCAL_IMPROV_CONFIG: LocalImprovConfig = {
         minVoicingGapSemitones: 3,
         maxChordSpanFrets: 5,
         maxChordStringSpan: 4,
+    },
+    description: {
+        // 常见描述最多两三段；留一点余量，异常长文本不无限展开。
+        maxSegments: 8,
+        // 残差要交给 AI 做补全，先按保守字符预算；扫描阶段不截断。
+        maxResidualChars: 400,
     },
 };

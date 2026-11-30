@@ -1,7 +1,7 @@
 /**
  * aiForm — AI 即兴面板（本地底稿 + AI 表现扩展）。
  *
- * 面板选项与当前乐谱作为 base，额外要求交给本地关键词解析 + AI brief，
+ * 面板选项与当前乐谱作为 base，额外要求交给本地关键词解析 + AI 意图解析，
  * 本地生成器出合法底稿，AI patch 只加奏法与表情。无 Key / 任一段失败
  * 都只降级 AI，底稿照样写谱。
  */
@@ -22,10 +22,6 @@ import {
     SCALE_TYPES,
 } from '../../core/types/improv/index.ts';
 import { LOCAL_IMPROV_CONFIG } from '../../core/config.ts';
-import {
-    detectUnsupportedDescriptionItems,
-    parseImprovDescription,
-} from '../../core/utils/improv/index.ts';
 import { t } from '../../core/i18n/index.ts';
 import { trackImprovGenerated } from '../analytics.ts';
 import {
@@ -67,7 +63,7 @@ function readSelect<T extends string>(
         : fallback;
 }
 
-/** 读取面板选项 + 当前乐谱元数据，合成 brief 的 base */
+/** 读取面板选项 + 当前乐谱元数据，合成意图解析的 base */
 function readBaseOptions(): ImprovBriefOptions {
     const rawNum = Number(
         (document.getElementById('aiNumMeasures') as HTMLSelectElement | null)?.value,
@@ -158,7 +154,6 @@ async function handleAIGenerate(): Promise<void> {
 
     const seed = Math.floor(Math.random() * 0x100000000) >>> 0;
     const base = readBaseOptions();
-    const described = parseImprovDescription(extraPrompt);
 
     try {
         const result = await runImprovPipeline({
@@ -182,17 +177,11 @@ async function handleAIGenerate(): Promise<void> {
         writeGeneratedScore(notes, local.options);
         trackImprovGenerated();
 
-        // 本地不支持项；AI brief 已翻译掉的 CAGED 提示不再重复展示。
-        // 按结构化 code 过滤——旧实现匹配中文前缀，文案一变就静默失效。
-        const items = detectUnsupportedDescriptionItems(extraPrompt);
-        const translatedCaged = result.brief?.options.fingering !== undefined;
-        const shownItems = translatedCaged ? items.filter(item => item.code !== 'caged') : items;
-        // AI 原文与 pipeline 消息保留生成时语言，其余部分切语言时重建
-        const aiWarnings = [...(result.brief?.unsupported ?? []), ...result.messages];
-        const shownWarnings = [...shownItems.map(item => t(item.key)), ...aiWarnings];
-
+        // AI 原文与 pipeline 消息保留生成时语言，其余部分切语言时重建。
+        // 本地不支持项、plan 告警与 CAGED 抑制由 summary 统一处理。
+        const aiWarnings = [...(result.intent?.unsupported ?? []), ...result.messages];
         const summary = buildImprovSummary(
-            local, seed, extraPrompt, described, shownWarnings,
+            local, seed, extraPrompt, result.plan, result.built, aiWarnings,
         );
         const sounding = notes.filter(note => !note.isRest).length;
         const applied = result.apply?.applied ?? 0;
@@ -211,18 +200,18 @@ async function handleAIGenerate(): Promise<void> {
             hasApiKey: apiKey !== null,
             applied,
             dropped,
-            rationale: result.brief?.rationale ?? '',
+            rationale: result.intent?.rationale ?? '',
             result: local,
             seed,
             description: extraPrompt,
-            described,
-            warningKeys: shownItems.map(item => item.key),
+            plan: result.plan,
+            built: result.built,
             aiWarnings,
         });
         if (statusEl) {
             statusEl.textContent = [
                 headline,
-                result.brief?.rationale ? t('ai.rationale', { rationale: result.brief.rationale }) : '',
+                result.intent?.rationale ? t('ai.rationale', { rationale: result.intent.rationale }) : '',
                 summary,
             ].filter(Boolean).join('\n');
         }

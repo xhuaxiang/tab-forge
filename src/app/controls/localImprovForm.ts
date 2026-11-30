@@ -8,11 +8,9 @@
 import { $, setStatus } from '../dom.ts';
 import { scoreStore } from '../../core/stores/scoreStore.ts';
 import type {
-    ChordEvent,
-    ImprovOptions,
+    ImprovBriefOptions,
     LocalDensity,
     LocalStyle,
-    Progression,
     ResolvedImprovOptions,
     ScaleType,
 } from '../../core/types/improv/index.ts';
@@ -23,13 +21,12 @@ import {
 } from '../../core/types/improv/index.ts';
 import { LOCAL_IMPROV_CONFIG, LOCAL_PROGRESSIONS } from '../../core/config.ts';
 import {
-    buildChordChart,
-    chordChartFromBars,
-    detectUnsupportedDescription,
+    buildGenerationOptions,
     generateLocalImprovisation,
-    parseDescriptionChordChart,
-    parseImprovDescription,
+    matchGlobalPractice,
     progressionEquals,
+    resolveImprovPlan,
+    scanImprovDescription,
 } from '../../core/utils/improv/index.ts';
 import { t } from '../../core/i18n/index.ts';
 import { trackImprovGenerated } from '../analytics.ts';
@@ -87,47 +84,22 @@ function syncLocalControls(options: ResolvedImprovOptions): void {
     if (progressionValue) setSelectValue('localProgression', progressionValue);
 }
 
-/**
- * 读取控件 + 描述，合成生成选项。
- *
- * 和弦优先级：描述里的小节写法 > 描述里的标签/进行 > 下拉预设。
- * 每小节多个和弦时，统一展开成 `chordChart`；1 个和弦时保留旧的
- * `progression` 铺法（含最后一小节强制收尾）。
- */
-function readLocalOptions(
-    seed: number,
-    described: Partial<ImprovOptions>,
-    description: string,
-): Partial<ImprovOptions> {
+/** 读取控件 + 乐谱元数据，作为 plan 的 ui 来源底稿 */
+function readLocalBase(): ImprovBriefOptions {
     const config = LOCAL_IMPROV_CONFIG;
     const numValue = (document.getElementById('localNumMeasures') as HTMLSelectElement | null)?.value;
     const parsed = numValue === undefined || numValue === '' ? NaN : Number(numValue);
-    const numMeasures = described.numMeasures
-        ?? (Number.isFinite(parsed) ? parsed : config.defaults.numMeasures);
+    const numMeasures = Number.isFinite(parsed)
+        ? parsed
+        : config.defaults.numMeasures;
     const scoreTimeSignature = scoreStore.score.timeSignature;
-    const timeSignature = described.timeSignature
-        ?? (config.timeSignatures.includes(scoreTimeSignature)
-            ? scoreTimeSignature
-            : config.defaults.timeSignature);
-
-    const descriptionBars = parseDescriptionChordChart(description);
+    const timeSignature = config.timeSignatures.includes(scoreTimeSignature)
+        ? scoreTimeSignature
+        : config.defaults.timeSignature;
     const selected = LOCAL_PROGRESSIONS.find(option =>
         option.value === (document.getElementById('localProgression') as HTMLSelectElement | null)?.value);
 
-    // 和弦只来自描述或下拉预设；描述里的小节写法优先。
-    const progression: Progression | undefined = described.progression ?? selected?.steps;
-    const chartBars = descriptionBars;
-    const chordsPerMeasure = readChordsPerMeasure();
-    let chordChart: ChordEvent[] | undefined;
-    if (chartBars) {
-        chordChart = chordChartFromBars(chartBars, numMeasures, timeSignature);
-    } else if (chordsPerMeasure > 1) {
-        chordChart = buildChordChart(
-            progression ?? [1], numMeasures, chordsPerMeasure, timeSignature,
-        );
-    }
-
-    const options: Partial<ImprovOptions> = {
+    return {
         numMeasures,
         key: scoreStore.score.key || undefined,
         scaleType: readOption<ScaleType>(
@@ -140,16 +112,9 @@ function readLocalOptions(
             'localDensity', LOCAL_DENSITIES, config.defaults.density,
         ),
         timeSignature,
-        tuning: { ...scoreStore.score.tuning },
-        // 描述里写到的字段优先；没写到的沿用上面的控件/乐谱值。
-        ...described,
-        // 和弦已经在本函数里合并过，避免 described 的旧值覆盖展开结果。
-        progression,
-        chordChart,
-        seed,
+        progression: selected?.steps,
+        chordsPerMeasure: readChordsPerMeasure(),
     };
-
-    return options;
 }
 
 function handleLocalGenerate(): void {
@@ -167,10 +132,19 @@ function handleLocalGenerate(): void {
     clearLocalSummarySnapshot();
     try {
         const description = readLocalDescription().trim();
-        const described = parseImprovDescription(description);
-        const options = readLocalOptions(seed, described, description);
-        const warnings = detectUnsupportedDescription(description);
-        const result = generateLocalImprovisation(options);
+        const scan = scanImprovDescription(description);
+        const plan = resolveImprovPlan({ scan, base: readLocalBase() });
+        const built = buildGenerationOptions({
+            plan,
+            scan,
+            score: {
+                key: scoreStore.score.key || undefined,
+                tuning: { ...scoreStore.score.tuning },
+            },
+            seed,
+            practice: matchGlobalPractice(scan)?.value,
+        });
+        const result = generateLocalImprovisation(built.options);
 
         // 描述可能覆盖拍号/调性；先落到 store，loadNotes 才会按新拍号切小节。
         scoreStore.beginBatch();
@@ -187,10 +161,8 @@ function handleLocalGenerate(): void {
         }
         syncLocalControls(result.options);
 
-        const summary = buildImprovSummary(
-            result, seed, description, described, warnings,
-        );
-        setLocalSummarySnapshot({ result, seed, description, described });
+        const summary = buildImprovSummary(result, seed, description, plan, built);
+        setLocalSummarySnapshot({ result, seed, description, plan, built });
         setStatus(t('improv.localDone', { style: result.options.style }), 'success');
         trackImprovGenerated();
         if (statusEl) statusEl.textContent = summary;
