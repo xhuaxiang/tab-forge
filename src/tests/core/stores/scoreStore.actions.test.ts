@@ -513,6 +513,56 @@ describe('clear', () => {
 });
 
 // ============================================================
+// 反复记号
+// ============================================================
+
+describe('反复记号动作', () => {
+    beforeEach(() => {
+        scoreStore.score.measures = [measure([]), measure([], 4, 4, 1)];
+    });
+
+    it('toggleRepeatStart 切换并通知一次', () => {
+        const onChange = vi.fn();
+        scoreStore.onChange = onChange;
+
+        expect(scoreStore.toggleRepeatStart(0)).toEqual({ ok: true, active: true });
+        expect(scoreStore.score.measures[0].repeatStart).toBe(true);
+        expect(scoreStore.toggleRepeatStart(0)).toEqual({ ok: true, active: false });
+        expect(scoreStore.score.measures[0].repeatStart).toBe(false);
+        expect(onChange).toHaveBeenCalledTimes(2);
+    });
+
+    it('toggleRepeatEnd 默认写入 2 遍，再点清除', () => {
+        expect(scoreStore.toggleRepeatEnd(1)).toEqual({ ok: true, active: true });
+        expect(scoreStore.score.measures[1].repeatCount).toBe(2);
+        expect(scoreStore.toggleRepeatEnd(1)).toEqual({ ok: true, active: false });
+        expect(scoreStore.score.measures[1].repeatCount).toBeUndefined();
+    });
+
+    it('toggleRepeatEnding 切换第一/第二结尾', () => {
+        expect(scoreStore.toggleRepeatEnding(0, 1)).toEqual({ ok: true, active: true });
+        expect(scoreStore.score.measures[0].repeatEnding).toBe(1);
+
+        expect(scoreStore.toggleRepeatEnding(0, 2)).toEqual({ ok: true, active: true });
+        expect(scoreStore.score.measures[0].repeatEnding).toBe(2);
+
+        expect(scoreStore.toggleRepeatEnding(0, 2)).toEqual({ ok: true, active: false });
+        expect(scoreStore.score.measures[0].repeatEnding).toBeUndefined();
+    });
+
+    it('非法小节下标 / 结尾号不写入也不通知', () => {
+        const onChange = vi.fn();
+        scoreStore.onChange = onChange;
+
+        expect(scoreStore.toggleRepeatStart(9)).toEqual({ ok: false, active: false });
+        expect(scoreStore.toggleRepeatEnd(-1)).toEqual({ ok: false, active: false });
+        expect(scoreStore.toggleRepeatEnding(0, 0)).toEqual({ ok: false, active: false });
+        expect(scoreStore.toggleRepeatEnding(0, 9)).toEqual({ ok: false, active: false });
+        expect(onChange).not.toHaveBeenCalled();
+    });
+});
+
+// ============================================================
 // 音符 / 休止符写入
 // ============================================================
 

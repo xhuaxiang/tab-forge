@@ -13,6 +13,7 @@ import { canSourceTechnique, isConnectingTarget } from '../../../core/utils/tech
 import { semitonesToRate } from '../../../core/utils/frequency.ts';
 import { clampPlaybackRateScale } from '../../../core/utils/karplusTiming.ts';
 import { resolveNoteFrequency } from '../../../core/utils/noteFrequency.ts';
+import { findLastIndexAtOrBefore } from '../../../core/utils/search.ts';
 import { GuitarEngine } from './guitarEngine.ts';
 import {
     buildSchedule,
@@ -270,7 +271,9 @@ export class AudioEngine {
         this.stringConnectable.clear();
 
         // 构建播放调度（纯函数层：时值→秒、扫弦/琶音、音量补偿、空小节兜底）
-        const { events, totalDurationMs, silenceSpansMs } = buildSchedule(this.measures, this.bpm);
+        const { events, totalDurationMs, silenceSpansMs, measureStarts } = buildSchedule(this.measures, this.bpm);
+        // 反复会让同一个小节出现多次，位置回调按「演奏起点」回查源小节号
+        const measureStartMs = measureStarts.map((s) => s.startMs);
         // 源音要撑到后续同弦技法目标音的结尾，否则击/勾/滑只剩一点残余。
         // 休止/空小节会打断连接，避免把源音拉过整段静默。
         // 同一次扫描还给出链上最高播放倍率：目标音把 playbackRate 抬到
@@ -342,11 +345,8 @@ export class AudioEngine {
         const updatePosition = () => {
             if (this.runId !== runId || this.state !== 'playing') return;
             const elapsed = performance.now() - this.startTime;
-            const currentMeasure = Math.min(
-                Math.floor((elapsed / totalDurationMs) * this.measures.length),
-                this.measures.length - 1,
-            );
-            this.callbacks.onPositionChange?.(currentMeasure, 0);
+            const position = findLastIndexAtOrBefore(measureStartMs, elapsed);
+            this.callbacks.onPositionChange?.(measureStarts[position]?.measureIndex ?? 0, 0);
 
             // 完成点包含自然收尾淡出，等尾音走完再报结束
             if (elapsed >= finishMs) {

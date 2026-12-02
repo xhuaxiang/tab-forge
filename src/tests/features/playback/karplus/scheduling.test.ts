@@ -724,3 +724,35 @@ describe('naturalSoundEndMs 自然收尾点', () => {
             .toBeCloseTo(s.totalDurationMs, 5);
     });
 });
+
+describe('buildSchedule 反复展开', () => {
+    const quarters = (): Note[] => [
+        note({ duration: 0.25 }),
+        note({ duration: 0.25 }),
+        note({ duration: 0.25 }),
+        note({ duration: 0.25 }),
+    ];
+
+    it('|: … :| 两遍：事件与小节起点都按实际演奏顺序', () => {
+        const s = buildSchedule([
+            { ...measure(quarters()), index: 0, repeatStart: true },
+            { ...measure(quarters()), index: 1, repeatCount: 2 },
+        ], BPM);
+
+        expect(s.measureStarts.map(m => m.measureIndex)).toEqual([0, 1, 0, 1]);
+        expect(s.measureStarts.map(m => m.startMs)).toEqual([100, 2100, 4100, 6100]);
+        expect(s.events).toHaveLength(16);
+        expect(s.totalDurationMs).toBeCloseTo(100 + 4 * 2000, 0);
+    });
+
+    it('第一/第二结尾：第二遍跳过第一结尾', () => {
+        const s = buildSchedule([
+            { ...measure(quarters()), index: 0, repeatStart: true },
+            { ...measure(quarters()), index: 1, repeatCount: 2, repeatEnding: 1 },
+            { ...measure(quarters()), index: 2, repeatEnding: 2 },
+        ], BPM);
+
+        expect(s.measureStarts.map(m => m.measureIndex)).toEqual([0, 1, 0, 2]);
+        expect(s.events).toHaveLength(16);
+    });
+});

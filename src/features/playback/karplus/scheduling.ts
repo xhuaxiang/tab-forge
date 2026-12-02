@@ -14,6 +14,7 @@
 
 import type { Measure, Note } from '../../../core/types/index.ts';
 import { forEachSlot, measureCapacity } from '../../../core/utils/measureUtils.ts';
+import { expandRepeatOrder } from '../../../core/utils/repeat.ts';
 import { resolveNoteDynamics } from '../../../core/utils/metricAccent.ts';
 import { durationToBeats } from '../../../core/utils/duration.ts';
 import { resolvePlayDuration } from '../../../core/utils/playbackDuration.ts';
@@ -39,12 +40,22 @@ export interface SilenceSpan {
     endMs: number;
 }
 
+/** 一次实际演奏的小节起点（反复时同一小节会按遍数出现多次） */
+export interface MeasureStart {
+    /** 源乐谱中的小节下标 */
+    measureIndex: number;
+    /** 该遍演奏相对播放开始的时间偏移（毫秒） */
+    startMs: number;
+}
+
 export interface PlaybackSchedule {
     events: ScheduledEvent[];
     /** 整曲预计时长（毫秒） */
     totalDurationMs: number;
     /** 休止、空小节与内容不足补齐造成的静默区间，技法延音不能跨过 */
     silenceSpansMs: SilenceSpan[];
+    /** 实际演奏的小节顺序与起点，供播放位置 → 小节号映射 */
+    measureStarts: MeasureStart[];
 }
 
 /** 一拍（四分音符）的秒数 */
@@ -222,11 +233,15 @@ export function buildSchedule(
     const beat = beatDurationSec(bpm);
     const events: ScheduledEvent[] = [];
     const silenceSpansMs: SilenceSpan[] = [];
+    const measureStarts: MeasureStart[] = [];
     let cursorMs = startDelayMs;
 
-    for (const measure of measures) {
+    // 反复展开：按实际演奏顺序遍历，同一小节可能被调度多次
+    for (const sourceIndex of expandRepeatOrder(measures)) {
+        const measure = measures[sourceIndex];
         const signature = `${measure.timeSignatureNumerator}/${measure.timeSignatureDenominator}`;
         const measureStartMs = cursorMs;
+        measureStarts.push({ measureIndex: sourceIndex, startMs: measureStartMs });
         // 拍位偏移（全音符 = 1），供 AUTO_METRIC_ACCENT 开启时派生重音
         // （默认关闭，见 core/config.ts）；休止符也照常推进
         let slotOffset = 0;
@@ -329,7 +344,7 @@ export function buildSchedule(
         }
     }
 
-    return { events, totalDurationMs: cursorMs, silenceSpansMs };
+    return { events, totalDurationMs: cursorMs, silenceSpansMs, measureStarts };
 }
 
 /**

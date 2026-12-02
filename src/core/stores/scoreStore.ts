@@ -9,7 +9,7 @@ import type { TabScore, Measure, Note, Tuning, EditCursor } from '../types/index
 import { locateSlotAt, measureTotalBeats, measureCapacity, canAddToMeasure, createEmptyMeasure, parseTimeSignature } from '../utils/measureUtils.ts';
 import { applyNoteChange, muteNoteGroup } from '../utils/measureEdit.ts';
 import { groupFlatNotes, nextChordGroupId, validateNoteGroup } from '../utils/noteGroup.ts';
-import { SCORE_DEFAULTS } from '../config.ts';
+import { SCORE_DEFAULTS, REPEAT_DEFAULT_COUNT, REPEAT_MAX_ENDING } from '../config.ts';
 import { t } from '../i18n/index.ts';
 
 export const scoreStore = {
@@ -144,6 +144,49 @@ export const scoreStore = {
         }
         this._notify();
         return true;
+    },
+
+    /**
+     * 切换小节的反复开始记号（|:）。
+     * @returns ok=false 表示小节不存在；active 为切换后的状态
+     */
+    toggleRepeatStart(measureIndex: number): { ok: boolean; active: boolean } {
+        const measure = this.score.measures[measureIndex];
+        if (!measure) return { ok: false, active: false };
+        measure.repeatStart = !measure.repeatStart;
+        this._notify();
+        return { ok: true, active: !!measure.repeatStart };
+    },
+
+    /**
+     * 切换小节的反复结束记号（:|，默认演奏两遍）。
+     * @returns ok=false 表示小节不存在；active 为切换后的状态
+     */
+    toggleRepeatEnd(measureIndex: number): { ok: boolean; active: boolean } {
+        const measure = this.score.measures[measureIndex];
+        if (!measure) return { ok: false, active: false };
+        if ((measure.repeatCount ?? 0) > 1) delete measure.repeatCount;
+        else measure.repeatCount = REPEAT_DEFAULT_COUNT;
+        this._notify();
+        return { ok: true, active: (measure.repeatCount ?? 0) > 1 };
+    },
+
+    /**
+     * 切换小节的第一/第二遍跳跃号（1./2. 结尾）。
+     * 再点同一个结尾号会清除；点另一个则改到那个结尾。
+     * @returns ok=false 表示小节不存在或结尾号非法；active 为切换后的状态
+     */
+    toggleRepeatEnding(measureIndex: number, ending: number): { ok: boolean; active: boolean } {
+        const measure = this.score.measures[measureIndex];
+        if (!measure) return { ok: false, active: false };
+        const value = Math.floor(ending);
+        if (!Number.isFinite(value) || value < 1 || value > REPEAT_MAX_ENDING) {
+            return { ok: false, active: false };
+        }
+        if (measure.repeatEnding === value) delete measure.repeatEnding;
+        else measure.repeatEnding = value;
+        this._notify();
+        return { ok: true, active: measure.repeatEnding === value };
     },
 
     /** 清空所有小节 */

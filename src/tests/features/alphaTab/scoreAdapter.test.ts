@@ -11,6 +11,7 @@ import * as alphaTab from '@coderline/alphatab';
 import type { Note, Measure, TabScore } from '../../../core/types/index.ts';
 import { STANDARD_TUNING } from '../../../core/types/index.ts';
 import { tabScoreToAlphaTabScore } from '../../../features/alphaTab/scoreAdapter.ts';
+import { expandRepeatOrder } from '../../../core/utils/repeat.ts';
 import {
     noteNameToMidi,
     appDurationToAlpha,
@@ -295,5 +296,109 @@ describe('奏法与泛音 → alphaTab', () => {
         const sc = tabScoreToAlphaTabScore(makeScore([measure([note({ duration: 0.25 })])]));
         const n = sc.tracks[0].staves[0].bars[0].voices[0].beats[0].notes[0];
         expect(n.harmonicType).toBe(alphaTab.model.HarmonicType.None);
+    });
+
+    it('反复记号映射到 MasterBar：开始 / 结束遍数 / 第一第二结尾', () => {
+        const measures: Measure[] = [
+            { ...measure([note({ duration: 0.25 })]), index: 0, repeatStart: true },
+            { ...measure([note({ duration: 0.25 })]), index: 1 },
+            { ...measure([note({ duration: 0.25 })]), index: 2, repeatCount: 2, repeatEnding: 1 },
+            { ...measure([note({ duration: 0.25 })]), index: 3, repeatEnding: 2 },
+        ];
+        const sc = tabScoreToAlphaTabScore(makeScore(measures));
+        const bars = sc.masterBars;
+
+        expect(bars[0].isRepeatStart).toBe(true);
+        expect(bars[1].isRepeatStart).toBe(false);
+        expect(bars[2].repeatCount).toBe(2);
+        expect(bars[2].alternateEndings).toBe(0b01);
+        expect(bars[3].alternateEndings).toBe(0b10);
+    });
+
+    it('没有反复记号时不写 repeatCount / alternateEndings', () => {
+        const sc = tabScoreToAlphaTabScore(makeScore([measure([note({ duration: 0.25 })])]));
+        expect(sc.masterBars[0].repeatCount).toBe(0);
+        expect(sc.masterBars[0].alternateEndings).toBe(0);
+    });
+
+    it('alphaTab MIDI 生成器按反复展开（SoundFont 播放跟随反复）', () => {
+        const measures: Measure[] = [
+            { ...measure([note({ duration: 1 })]), index: 0, repeatStart: true },
+            { ...measure([note({ duration: 1 })]), index: 1, repeatCount: 2 },
+        ];
+        const sc = tabScoreToAlphaTabScore(makeScore(measures));
+        const midi = new alphaTab.midi.MidiFile();
+        const generator = new alphaTab.midi.MidiFileGenerator(
+            sc,
+            null,
+            new alphaTab.midi.AlphaSynthMidiFileHandler(midi),
+        );
+        generator.generate();
+
+        expect(generator.tickLookup.masterBars.map(mb => mb.masterBar.index)).toEqual([0, 1, 0, 1]);
+    });
+});
+
+describe('反复顺序：Karplus 展开与 alphaTab 一致', () => {
+    /** alphaTab MIDI 生成器实际演奏的小节顺序（含反复） */
+    function alphaOrder(measures: Measure[]): number[] {
+        const sc = tabScoreToAlphaTabScore(makeScore(measures));
+        const midi = new alphaTab.midi.MidiFile();
+        const generator = new alphaTab.midi.MidiFileGenerator(
+            sc,
+            null,
+            new alphaTab.midi.AlphaSynthMidiFileHandler(midi),
+        );
+        generator.generate();
+        return generator.tickLookup.masterBars.map(mb => mb.masterBar.index);
+    }
+
+    function bars(partials: Array<Partial<Measure>>): Measure[] {
+        return partials.map((partial, index) => ({
+            ...measure([note({ duration: 1 })]),
+            index,
+            ...partial,
+        }));
+    }
+
+    const cases: Array<[string, Measure[]]> = [
+        ['简单两遍', bars([{ repeatStart: true }, {}, { repeatCount: 2 }])],
+        ['隐式组', bars([{}, { repeatCount: 2 }])],
+        ['第一/第二结尾', bars([
+            { repeatStart: true },
+            { repeatCount: 2, repeatEnding: 1 },
+            { repeatEnding: 2 },
+        ])],
+        ['嵌套反复', bars([
+            { repeatStart: true },
+            { repeatStart: true },
+            {},
+            { repeatCount: 2 },
+            { repeatCount: 2 },
+        ])],
+        ['隐式组结束后接显式组', bars([
+            { repeatCount: 2 },
+            {},
+            { repeatStart: true },
+            {},
+            { repeatStart: true },
+            { repeatCount: 2 },
+            { repeatCount: 2 },
+        ])],
+        ['repeatCount=1', bars([{ repeatStart: true }, { repeatCount: 1 }])],
+        ['结尾号超出上限被三处一致忽略', bars([
+            { repeatStart: true },
+            { repeatCount: 2, repeatEnding: 9 },
+        ])],
+        ['两段独立反复', bars([
+            { repeatStart: true },
+            { repeatCount: 2 },
+            { repeatStart: true },
+            { repeatCount: 2 },
+        ])],
+    ];
+
+    it.each(cases)('%s：展开顺序一致', (_name, measures) => {
+        expect(expandRepeatOrder(measures)).toEqual(alphaOrder(measures));
     });
 });

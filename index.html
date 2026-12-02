@@ -94,6 +94,16 @@
             </div>
             <div id="scoreEditHud" class="score-edit-hud" aria-live="polite"></div>
 
+            <!-- 反复记号（选中小节后出现） -->
+            <div class="measure-repeat-bar" id="measureRepeatBar" style="display:none;">
+                <span class="measure-repeat-label" id="measureRepeatLabel"></span>
+                <button type="button" class="repeat-btn" id="repeatStartBtn" data-i18n-title="repeat.startTitle" title="在小节左端显示反复开始记号 |:"><span data-i18n="repeat.start">|: 起始</span></button>
+                <button type="button" class="repeat-btn" id="repeatEndBtn" data-i18n-title="repeat.endTitle" title="在小节右端显示反复结束记号 :|（默认演奏两遍）"><span data-i18n="repeat.end">:| 终止</span></button>
+                <span class="repeat-sep"></span>
+                <button type="button" class="repeat-btn" id="repeatEnding1Btn" data-i18n-title="repeat.ending1Title" title="第一结尾：仅在反复第一遍演奏本小节（需配合终止记号）"><span data-i18n="repeat.ending1">1.</span></button>
+                <button type="button" class="repeat-btn" id="repeatEnding2Btn" data-i18n-title="repeat.ending2Title" title="第二结尾：仅在反复第二遍演奏本小节（需配合终止记号）"><span data-i18n="repeat.ending2">2.</span></button>
+            </div>
+
             <!-- 折叠面板：音符 + 和弦（默认收起） -->
             <details class="collapse-section">
                 <summary data-i18n="section.notesChords">🎸 音符 &amp; 和弦</summary>

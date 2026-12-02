@@ -41,6 +41,15 @@ export const SCORE_DEFAULTS = {
     timeSignature: '4/4',
 };
 
+/** 反复结束记号的默认演奏遍数（2 = |: … :| 连奏两遍） */
+export const REPEAT_DEFAULT_COUNT = 2;
+
+/** 反复遍数上限：GP5 以单字节存储，alphaTab 自身不做额外限制 */
+export const REPEAT_MAX_COUNT = 255;
+
+/** 跳跃号最大编号：alphaTab MasterBar.MaxAlternateEndings = 8 */
+export const REPEAT_MAX_ENDING = 8;
+
 // ============================================================
 // 渲染 / 播放可调参数
 // ============================================================

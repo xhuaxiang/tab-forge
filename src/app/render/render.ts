@@ -11,6 +11,7 @@ import { scoreStore } from '../../core/stores/scoreStore.ts';
 import { DEFAULT_DISPLAY_MODE, isDisplayMode, type DisplayMode } from '../../core/config.ts';
 import { $ } from '../dom.ts';
 import { syncMeasureNav } from './measureNav.ts';
+import { syncMeasureRepeatBar } from './measureRepeatBar.ts';
 import { renderEditHud } from './editHud.ts';
 // 仅类型导入：避免把 alphaTab 核心拖进主 bundle（运行时按需动态 import）
 import type { AlphaTabRenderer } from '../../features/alphaTab/alphaTabRenderer.ts';
@@ -55,4 +56,5 @@ export function renderHighlight(): void {
     alphaTabRenderer?.refreshEmptyState();
     renderEditHud(scoreStore.editCursor);
     syncMeasureNav();
+    syncMeasureRepeatBar();
 }

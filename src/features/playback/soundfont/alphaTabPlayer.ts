@@ -16,6 +16,7 @@ import type { PlaybackCallbacks, PlaybackState } from '../karplus/index.ts';
 import type { TabScore } from '../../../core/types/index.ts';
 import { t } from '../../../core/i18n/index.ts';
 import { tabScoreToAlphaTabScore } from '../../alphaTab/scoreAdapter.ts';
+import { findLastIndexAtOrBefore } from '../../../core/utils/search.ts';
 import { createAlphaTabWorkletOutput } from './alphaTabOutput.ts';
 import soundfontUrl from '@coderline/alphatab/soundfont/sonivox.sf3?url';
 
@@ -40,7 +41,10 @@ class AlphaTabPlayer {
     private synth: AlphaSynthHandle | null = null;
     private callbacks: PlaybackCallbacks = {};
     private state: PlaybackState = 'idle';
+    /** 每次实际演奏（含反复）的小节起始 tick */
     private measureStarts: number[] = [];
+    /** 与 measureStarts 一一对应的源乐谱小节下标（反复时同一小节出现多次） */
+    private measureOrder: number[] = [];
     private lastMeasure = -1;
     private initializing: Promise<void> | null = null;
     private broken = false;
@@ -76,8 +80,10 @@ class AlphaTabPlayer {
         );
         generator.generate();
 
-        // 每小节起始 tick，用于 currentTick → 小节号
+        // 每遍实际演奏的小节起始 tick + 源小节号，用于 currentTick → 小节号。
+        // 反复会让同一个小节出现多次，不能直接用演奏序号当小节号。
         this.measureStarts = generator.tickLookup.masterBars.map((mb) => mb.start);
+        this.measureOrder = generator.tickLookup.masterBars.map((mb) => mb.masterBar.index);
         this.lastMeasure = -1;
 
         this.synth.loadMidiFile(midi);
@@ -108,6 +114,7 @@ class AlphaTabPlayer {
         this.mod = null;
         this.state = 'idle';
         this.measureStarts = [];
+        this.measureOrder = [];
     }
 
     private async ensureInitialized(): Promise<void> {
@@ -170,17 +177,10 @@ class AlphaTabPlayer {
         this.callbacks.onStateChange?.(state);
     }
 
-    /** currentTick → 小节序号（按 measureStarts 二分） */
+    /** currentTick → 源乐谱小节号（按演奏起点二分，再回查源下标） */
     private measureIndexAt(tick: number): number {
-        const starts = this.measureStarts;
-        let lo = 0;
-        let hi = starts.length;
-        while (lo < hi) {
-            const mid = (lo + hi) >> 1;
-            if (starts[mid] <= tick) lo = mid + 1;
-            else hi = mid;
-        }
-        return Math.max(0, lo - 1);
+        const position = findLastIndexAtOrBefore(this.measureStarts, tick);
+        return this.measureOrder[position] ?? 0;
     }
 
     /** 等待合成器就绪（SoundFont + Midi 加载 + 缓冲建立），避免 play() 空转 */

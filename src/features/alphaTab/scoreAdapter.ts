@@ -27,6 +27,8 @@ import {
     DEFAULT_TRACK_NAME,
     DEFAULT_TRACK_NAME_SHORT,
     DEFAULT_HARMONIC_FRET,
+    REPEAT_MAX_COUNT,
+    REPEAT_MAX_ENDING,
 } from '../../core/config.ts';
 import { applyTechniques, type FlatEntry } from './techniqueAdapter.ts';
 
@@ -55,6 +57,22 @@ export function tabScoreToAlphaTabScore(score: TabScore): alphaTab.model.Score {
         const mb = new at.model.MasterBar();
         mb.timeSignatureNumerator = m.timeSignatureNumerator;
         mb.timeSignatureDenominator = m.timeSignatureDenominator;
+
+        // 反复记号：|: 在左端，:| 在右端；跳跃号用 alternateEndings 位掩码，
+        // 第 N 遍 = 第 N-1 位（alphaTab 渲染 1./2. 标线，MIDI 生成与 GP 导出同源）
+        if (m.repeatStart) mb.isRepeatStart = true;
+        // 与 alphaTab 的 MasterBar.isRepeatEnd 一致：repeatCount > 0 即反复结束
+        if (m.repeatCount !== undefined && m.repeatCount > 0) {
+            mb.repeatCount = Math.min(Math.floor(m.repeatCount), REPEAT_MAX_COUNT);
+        }
+        if (m.repeatEnding !== undefined) {
+            // 与 repeat.ts / scoreStore 同一口径：1..REPEAT_MAX_ENDING 有效，超出忽略
+            const ending = Math.floor(m.repeatEnding);
+            if (ending >= 1 && ending <= REPEAT_MAX_ENDING) {
+                mb.alternateEndings = 1 << (ending - 1);
+            }
+        }
+
         s.addMasterBar(mb);
     }
     if (s.masterBars.length > 0) {
